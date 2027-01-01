@@ -46,6 +46,9 @@ python3 .agents/shared-skills/skills.py setup
 It adds two Git hooks, which give each new worktree its skills and update them after a merge or
 pull. Without them, a new worktree has no skills, and Git does not say so.
 
+Run it again, with the same option if you used one, after the clone moves to a newer skills
+version. That brings the hooks up to date.
+
 ## Choose the version
 
 Each project pins one version, and a clone uses that version. To use the newest version in
