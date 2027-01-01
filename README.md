@@ -84,4 +84,4 @@ python3 tests/test-skills.py
 
 ## Licence
 
-See [LICENSE](LICENSE). The source is published for portfolio and learning purposes.
+[MIT](LICENSE). You may use, change and share the skills, also in your own projects.
