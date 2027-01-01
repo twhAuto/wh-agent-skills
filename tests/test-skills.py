@@ -108,6 +108,18 @@ class SubmoduleTest(unittest.TestCase):
         self.assertEqual(self.pinned(other), self.pinned(bump))
         self.assertEqual(self.git(other, 'status', '--porcelain'), '')
 
+    def test_merging_a_new_pin_updates_the_skills(self):
+        self.tool('setup')
+        self.publish('two')
+        bump = self.worktree('bump')
+        self.git(bump / MOUNT, 'fetch', '--quiet')
+        self.git(bump / MOUNT, 'checkout', '--quiet', 'origin/main')
+        self.tool('pin', root=bump)
+        self.git(bump, 'commit', '--quiet', '--message', 'move the pin')
+        self.git(self.project, 'merge', '--quiet', 'bump')
+        self.assertEqual(self.skill(self.project), 'two')
+        self.assertEqual(self.git(self.project, 'status', '--porcelain'), '')
+
     def test_pin_refuses_a_version_that_is_not_pushed(self):
         (self.project / MOUNT / 'demo/SKILL.md').write_text('mine')
         self.commit(self.project / MOUNT, 'local only')
@@ -132,23 +144,41 @@ class SubmoduleTest(unittest.TestCase):
             self.assertIn('unsaved work', self.tool('remove-worktree', str(tree), fails=True))
             self.assertTrue(tree.exists())
 
+        self.git(self.project, 'config', 'status.showUntrackedFiles', 'no')
         (tree / 'new.txt').write_text('new\n')
         kept()
         (tree / 'new.txt').unlink()
+        self.git(tree / MOUNT, 'config', 'status.showUntrackedFiles', 'no')
+        (tree / MOUNT / 'new.txt').write_text('new\n')
+        kept()
+        (tree / MOUNT / 'new.txt').unlink()
         skill.write_text('edited')
         kept()
-        self.commit(tree / MOUNT, 'committed in the submodule but not pushed')
-        kept()
-        self.git(tree / MOUNT, 'checkout', '--quiet', 'origin/main')
+        self.git(tree / MOUNT, 'checkout', '--quiet', '.')
         self.tool('remove-worktree', str(tree))
         self.assertFalse(tree.exists())
 
+    def test_remove_worktree_keeps_skill_commits_that_are_not_pushed(self):
+        self.tool('setup', '--follow-main')
+        for name, save in (('stash', ['stash', '--quiet']), ('commit', ['commit', '--quiet', '--all', '-m', 'mine'])):
+            with self.subTest(name):
+                tree = self.worktree(name)
+                (tree / MOUNT / 'demo/SKILL.md').write_text('edited')
+                self.git(tree / MOUNT, *save)
+                self.tool('sync')  # leaves the commit without a branch
+                self.assertEqual(self.skill(tree), 'one')
+                self.assertIn('unsaved work', self.tool('remove-worktree', str(tree), fails=True))
+                self.assertTrue(tree.exists())
+
     def test_setup_leaves_another_hook_alone(self):
-        hook = self.project / '.git/hooks/post-checkout'
-        hook.parent.mkdir(exist_ok=True)
-        hook.write_text('#!/bin/sh\necho mine\n')
-        self.assertIn('left alone', self.tool('setup', fails=True))
-        self.assertIn('echo mine', hook.read_text())
+        for name in ('post-checkout', 'post-merge'):
+            with self.subTest(name):
+                hook = self.project / '.git/hooks' / name
+                hook.parent.mkdir(exist_ok=True)
+                hook.write_text('#!/bin/sh\necho mine\n')
+                self.assertIn('left alone', self.tool('setup', fails=True))
+                self.assertIn('echo mine', hook.read_text())
+                hook.unlink()
 
 
 class SkillFilesTest(unittest.TestCase):

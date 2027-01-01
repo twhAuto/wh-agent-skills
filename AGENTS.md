@@ -13,3 +13,5 @@
 - This repository is public. Keep credentials, private addresses and personal data out.
 - Before opening a pull request, run `python3 tests/test-cross-review.py` and
   `python3 tests/test-skills.py`.
+- To cross-review a pull request here, follow the [cross-review skill](cross-review/SKILL.md)
+  with `cross-review/scripts/cross-review.py` as the path of the script.
