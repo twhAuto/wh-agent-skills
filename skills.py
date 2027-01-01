@@ -17,10 +17,12 @@ import sys
 HERE = Path(__file__).resolve().parent
 MARK = '# Installed by skills.py of wh-agent-skills.'
 FOLLOW = 'skills.followMain'
-# Git runs this after a checkout and in each new worktree. It must not fail the checkout.
+# Git runs this after a checkout, after a merge or pull, and in each new worktree. It must not
+# fail them.
+HOOKS = ('post-checkout', 'post-merge')
 HOOK = f'''#!/bin/sh
 {MARK}
-[ "$3" = 1 ] || exit 0  # files were checked out, not a commit
+[ "${{3:-1}}" = 1 ] || exit 0  # files were checked out, not a commit
 unset $(git rev-parse --local-env-vars)
 path='PATH'
 git ls-files --stage -- "$path" | grep -q '^160000 ' || exit 0
@@ -83,12 +85,14 @@ def setup(root, path, follow):
     if git(root, 'config', 'core.hooksPath', check=False):
         raise ValueError('This clone sets core.hooksPath. Add the hook from skills.py to that folder yourself')
     common = Path(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
-    hook, exclude = common / 'hooks/post-checkout', common / 'info/exclude'
-    if hook.exists() and MARK not in hook.read_text(encoding='utf-8'):
-        raise ValueError(f'{hook} exists and is not from skills.py, so it was left alone')
-    hook.parent.mkdir(exist_ok=True)
-    hook.write_text(HOOK.replace('PATH', path), encoding='utf-8')
-    hook.chmod(0o755)
+    hooks, exclude = [common / 'hooks' / name for name in HOOKS], common / 'info/exclude'
+    for hook in hooks:
+        if hook.exists() and MARK not in hook.read_text(encoding='utf-8'):
+            raise ValueError(f'{hook} exists and is not from skills.py, so it was left alone')
+    for hook in hooks:
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text(HOOK.replace('PATH', path), encoding='utf-8')
+        hook.chmod(0o755)
     # Git leaves the folder behind on a branch without the submodule; keep it out of commits there.
     lines = exclude.read_text(encoding='utf-8').splitlines() if exclude.exists() else []
     if f'/{path}' not in lines:
@@ -113,12 +117,13 @@ def remove_worktree(root, path, target):
     target = target.resolve()
     if target not in [tree.resolve() for tree in worktrees(root)]:
         raise ValueError(f'{target} is not a worktree of this project')
-    # --force skips Git's own check, and Git does not look for unpushed work in the submodule.
-    unsaved = git(target, 'status', '--porcelain', '--ignore-submodules=none')
+    # --force skips Git's own check, and the submodule's history goes with the worktree: look for
+    # edits, and for commits and stashes that are not on the remote, even ones no branch holds.
+    unsaved = git(target, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none')
     skills = target / path
     if (skills / '.git').exists():
-        unsaved += git(skills, 'status', '--porcelain')
-        unsaved += git(skills, 'log', '--oneline', 'HEAD', '--branches', '--not', '--remotes')
+        unsaved += git(skills, 'status', '--porcelain', '--untracked-files=all')
+        unsaved += git(skills, 'log', '--oneline', '--all', '--reflog', '--not', '--remotes')
     if unsaved:
         raise ValueError(f'{target} holds unsaved work, so it was kept:\n{unsaved}')
     git(root, 'worktree', 'remove', '--force', str(target))

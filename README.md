@@ -43,8 +43,8 @@ Then run this once, from the project:
 python3 .agents/shared-skills/skills.py setup
 ```
 
-It adds a Git hook that gives each new worktree its skills. Without it, a new worktree has
-none, and Git does not say so.
+It adds two Git hooks, which give each new worktree its skills and update them after a merge or
+pull. Without them, a new worktree has no skills, and Git does not say so.
 
 ## Choose the version
 
@@ -63,7 +63,8 @@ the option.
 ## Remove a worktree
 
 `git worktree remove` refuses a worktree with a submodule, and its `--force` option deletes
-unsaved files. This removes a worktree only when nothing in it or its skills is unsaved:
+unsaved files. This removes a worktree unless it has uncommitted files, or skill changes that are
+not pushed. Files that Git ignores are deleted with it:
 
 ```bash
 python3 .agents/shared-skills/skills.py remove-worktree PATH
