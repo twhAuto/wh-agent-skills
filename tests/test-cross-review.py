@@ -430,9 +430,10 @@ class CrossReviewTests(unittest.TestCase):
         self.assertEqual(number, 3)
         self.assertEqual(len(comments), 4)  # Full fingerprint still guards edits.
         self.assertEqual([c["id"] for c in json.loads(text)], [2, 4])
-        with self.assertRaisesRegex(RuntimeError, "Two automatic"):
-            review.previous_review_head(comments, number)
-        self.assertEqual(review.previous_review_head(comments, number, True), head)
+        self.assertEqual(review.previous_review_head(comments, 10), head)
+        with self.assertRaisesRegex(RuntimeError, "All 10 automatic"):
+            review.previous_review_head(comments, 11)
+        self.assertEqual(review.previous_review_head(comments, 11, True), head)
         self.assertEqual(review.previous_review_head([latest], 2), head)
         self.assertIsNone(review.previous_review_head([], 1))
         with self.assertRaisesRegex(RuntimeError, "no valid head"):
@@ -443,8 +444,8 @@ class CrossReviewTests(unittest.TestCase):
             root = Path(tmp) / "repo"
             root.mkdir()
             args = ["review", "--author", "codex", "--repo", str(root), "--output", str(Path(tmp)/"report"), "--pr", "75"]
-            with mock.patch.object(sys, "argv", args), mock.patch.object(review, "git", side_effect=[str(root).encode(), b""]), mock.patch.object(review.shutil, "which", return_value="claude"), mock.patch.object(review, "discussion_context", return_value=([], "[]", 3)), mock.patch.object(review, "run_process") as run:
-                with self.assertRaisesRegex(RuntimeError, "Two automatic"):
+            with mock.patch.object(sys, "argv", args), mock.patch.object(review, "git", side_effect=[str(root).encode(), b""]), mock.patch.object(review.shutil, "which", return_value="claude"), mock.patch.object(review, "discussion_context", return_value=([], "[]", 11)), mock.patch.object(review, "run_process") as run:
+                with self.assertRaisesRegex(RuntimeError, "All 10 automatic"):
                     review.main()
                 run.assert_not_called()
 

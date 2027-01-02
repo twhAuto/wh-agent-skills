@@ -6,7 +6,8 @@ invoke it after committing/pushing a ready revision, not on each file save. It i
 agent-driven automation, not a background watcher or an enforced GitHub check.
 The reviewer writes an advisory report, not an approval or a merge. Existing test,
 coverage and human review requirements still apply. Batch changes before review:
-one full PR review, then at most one focused follow-up. Skip trivial wording,
+one full PR review, then a focused follow-up for as long as
+[another round is worth it](#decide-on-another-round). Skip trivial wording,
 formatting and low-risk preference edits, while still running applicable checks
 and stating the exemption. Security, deployment behavior and substantive logic
 are not exempt merely because the diff is small.
@@ -124,21 +125,35 @@ estimate, not a bill.
    or clearer; otherwise decline it in one line with the reason. Post a concise,
    self-contained author response with the head SHA, all unresolved IDs, fixes,
    declines and evidence-backed disagreements. Omit already resolved discussion;
-   the latest summary must contain anything the follow-up needs to know.
-3. After an AGREED review, the step 2 response closes the discussion; no follow-up
-   is needed. Otherwise test, commit and push the fixes, then run one focused
-   follow-up using the same command and a new output directory. The runner selects the new diff and latest exchange automatically.
+   the latest summary must contain anything the follow-up needs to know. Name work
+   that is new and not a fix, so that the reviewer looks at it like a first review.
+3. Test, commit and push the fixes, and [decide on another round](#decide-on-another-round).
+   A follow-up uses the same command and a new output directory. The runner selects the new diff and latest exchange automatically.
    This also supports a same-head disagreement. To bring in target-branch changes
    before the follow-up, merge the target into the PR branch; a rebase rewrites
    the reviewed head, and the runner then stops for user input instead of
    reviewing.
-4. If no blocking findings remain after the follow-up, acknowledge agreement on
-   the PR. Otherwise,
-   stop after the second round and ask the user before another model call. Never
+4. When no blocking findings remain, acknowledge agreement on the PR. Never
    force consensus, weaken tests or bypass the limit by omitting `--pr`.
 
+### Decide on another round
+
+The author decides after each round, or the agent that leads the work, such as Agent
+Hub. Say in the author response whether another round follows, and why. Most PRs need
+one or two.
+
+| Another round is worth it | Stop |
+| --- | --- |
+| The fix of a blocking finding changes logic, permissions, data or deployment | The verdict is AGREED, and nothing substantial was pushed since |
+| Substantial new work was pushed after the last reviewed commit | The fixes are small, and each has a test that failed before |
+| A blocking finding is disputed with new evidence | The usage limit of the reviewer is nearly used up |
+
+Stop and ask the user when the verdict is NEEDS_USER_DECISION, or when the same blocking
+finding is still open after two more rounds. When you stop with a blocking finding open,
+or with fixes that the reviewer has not seen, say so in the PR and the handoff.
+
 The runner counts published review comments across both reviewers on the PR. It
-refuses a third automatic round before model invocation. `--allow-extra-round`
+allows ten rounds and refuses the next one before model invocation. `--allow-extra-round`
 permits one additional invocation only after explicit user approval; it does not
 reset the PR's count or authorize a loop. Failures and unpublished reviews are
 not counted by this comment-based guard, so agents must stop on failed calls

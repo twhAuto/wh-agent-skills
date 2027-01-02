@@ -55,6 +55,7 @@ do not agree merely to end the discussion. Agreement is advisory, not approval.
 # Change reviewer models here; commands, metadata and usage accounting follow.
 REVIEWERS = {"claude": {"model": "claude-opus-5-6", "reasoning_effort": "xhigh"},
              "codex": {"model": "gpt-6.3-astra", "reasoning_effort": "xhigh"}}
+MOST_ROUNDS = 10  # on one PR, before the user is asked
 
 
 def git(repo, *args):
@@ -361,8 +362,8 @@ def discussion_context(repo, number):
 
 
 def previous_review_head(comments, review_round, allow_extra_round=False):
-    if review_round > 2 and not allow_extra_round:
-        raise RuntimeError("Two automatic review rounds reached; ask the user before another model call")
+    if review_round > MOST_ROUNDS and not allow_extra_round:
+        raise RuntimeError(f"All {MOST_ROUNDS} automatic review rounds are used; ask the user before another model call")
     reviews = [c for c in comments if c["body"].startswith("<!-- battlefield-cross-review:")]
     if not reviews:
         return None
@@ -434,7 +435,7 @@ def main():
     parser.add_argument("--pr", type=int, help="Publish the completed report to this PR using gh")
     parser.add_argument("--publish-only", action="store_true", help="Publish an existing completed report without rerunning the model")
     parser.add_argument("--allow-extra-round", action="store_true",
-                        help="Run one extra PR round only after explicit user approval")
+                        help="Run one PR round above the limit, only after explicit user approval")
     parser.add_argument("--usage", type=Path, metavar="REVIEWS_DIR",
                         help="Summarize token usage of the reviews saved under this directory, then exit")
     args = parser.parse_args()
@@ -500,6 +501,7 @@ def main():
             scope_prompt = ("\nFOLLOW-UP ONLY: inspect fixes since the previous reviewed head and unresolved findings. "
                             "Do not repeat a full PR review or reopen resolved findings without a new regression. "
                             "Raise a new finding on code added by the fixes only when it is blocking. "
+                            "Review work that the author response names as new, and not as a fix, like a first review. "
                             "An empty diff means this is a discussion-only reassessment.\n" if previous_head else
                             "\nINITIAL FULL REVIEW: inspect the supplied merge-base diff.\n")
             patch_file = Path(temporary) / "review.patch"
