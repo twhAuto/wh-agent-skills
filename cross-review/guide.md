@@ -6,7 +6,8 @@ invoke it after committing/pushing a ready revision, not on each file save. It i
 agent-driven automation, not a background watcher or an enforced GitHub check.
 The reviewer writes an advisory report, not an approval or a merge. Existing test,
 coverage and human review requirements still apply. Batch changes before review:
-one full PR review, then at most one focused follow-up. Skip trivial wording,
+one full PR review, then a focused follow-up for as long as
+[another round is worth it](#decide-on-another-round). Skip trivial wording,
 formatting and low-risk preference edits, while still running applicable checks
 and stating the exemption. Security, deployment behavior and substantive logic
 are not exempt merely because the diff is small.
@@ -62,7 +63,10 @@ The script resolves the exact base/head commits and merge base, builds a tempora
 snapshot of tracked files at head. The first review receives the merge-base diff;
 a follow-up receives only the diff from the most recent reviewed head to the
 current head, plus the latest report and author summary. Its prompt limits scope
-to fixes and unresolved findings. Surrounding source remains available as needed;
+to fixes, unresolved findings and the work that the author response names as new.
+If a round left new work out, `--since COMMIT` starts the next diff at an earlier
+commit, so that the work is reviewed. It cannot start later than the last reviewed head.
+Surrounding source remains available as needed;
 the entire PR is not re-reviewed. Same-head disagreement rounds can have an empty
 diff. A rewritten/non-ancestor head stops the runner for user input rather than
 silently starting another full review. Uncommitted/untracked files are excluded. Tracked symlinks are omitted
@@ -121,26 +125,47 @@ estimate, not a bill.
    review using the opposite reviewer with `--pr NUMBER`.
 2. Verify the findings. Fix a blocking finding or dispute it with evidence. Fix a
    non-blocking finding only when the fix is small and leaves the change simpler
-   or clearer; otherwise decline it in one line with the reason. Post a concise,
+   or clearer; otherwise decline it in one line with the reason. Test, commit and
+   push the fixes.
+3. [Decide on another round](#decide-on-another-round). Then post a concise,
    self-contained author response with the head SHA, all unresolved IDs, fixes,
-   declines and evidence-backed disagreements. Omit already resolved discussion;
-   the latest summary must contain anything the follow-up needs to know.
-3. After an AGREED review, the step 2 response closes the discussion; no follow-up
-   is needed. Otherwise test, commit and push the fixes, then run one focused
-   follow-up using the same command and a new output directory. The runner selects the new diff and latest exchange automatically.
+   declines, evidence-backed disagreements and the decision. Omit already resolved
+   discussion; the latest summary must contain anything a follow-up needs to know.
+   Name work that is new and not a fix, so that the reviewer looks at it like a first
+   review.
+4. If another round follows, use the same command and a new output directory. The
+   runner selects the new diff and latest exchange automatically.
    This also supports a same-head disagreement. To bring in target-branch changes
    before the follow-up, merge the target into the PR branch; a rebase rewrites
    the reviewed head, and the runner then stops for user input instead of
    reviewing.
-4. If no blocking findings remain after the follow-up, acknowledge agreement on
-   the PR. Otherwise,
-   stop after the second round and ask the user before another model call. Never
+5. When no blocking findings remain, acknowledge agreement on the PR. Never
    force consensus, weaken tests or bypass the limit by omitting `--pr`.
 
+### Decide on another round
+
+After each round, the author decides, or the agent that leads the work, such as Agent
+Hub. The author response says whether another round follows, and why. Most PRs need one
+or two.
+
+| Another round is worth it | Stop |
+| --- | --- |
+| The fix of a blocking finding changes logic, permissions, data or deployment | The verdict is AGREED, and nothing substantial was pushed since |
+| Substantial new work was pushed after the last reviewed commit | The fixes are small and easy to check, such as wording, or a change with a test that failed before |
+| A blocking finding is disputed with new evidence | The usage limit of the reviewer is nearly used up |
+
+Up to round five, this table is enough. From round six on, ask yourself whether a further
+round will still find something that matters, and give that reason in the author response.
+Round ten is the last one: the runner has no option for more.
+
+Stop and ask the user when the verdict is NEEDS_USER_DECISION, or when the same blocking
+finding is still open after two more rounds. When you stop with a blocking finding open,
+or with fixes that the reviewer has not seen, say so in the PR and the handoff.
+
 The runner counts published review comments across both reviewers on the PR. It
-refuses a third automatic round before model invocation. `--allow-extra-round`
-permits one additional invocation only after explicit user approval; it does not
-reset the PR's count or authorize a loop. Failures and unpublished reviews are
+refuses rounds six to ten without `--allow-extra-round`, and every round after the tenth,
+before model invocation. Pass the option only for a round that you decided on as above;
+it does not reset the PR's count or authorize a loop. Failures and unpublished reviews are
 not counted by this comment-based guard, so agents must stop on failed calls
 rather than retrying inference automatically. `--publish-only` retries an already
 completed report without using a model or consuming another review round.
@@ -173,10 +198,11 @@ Current head: <full commit SHA>
 - F2 — Declined (non-blocking): one-line reason.
 - F3 — Disagree: reproduction, relevant contract and supporting file/line.
 - Please reassess F3 against this head and explain whether it remains a defect.
+- Another round: yes, because F3 is disputed.
 ```
 
 For Claude-authored work use `battlefield-author-response:claude`. Post one response
-per round using a body file, then launch the next review:
+per round using a body file. Launch the next review only if you decided on one:
 
 ```bash
 gh pr comment 75 --body-file "$HOME/battlefield-reviews/author-response.md"

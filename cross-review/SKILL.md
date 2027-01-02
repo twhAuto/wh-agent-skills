@@ -1,6 +1,6 @@
 ---
 name: cross-review
-description: Have the other agent (Codex or Claude) review a committed pull request and post its advisory report, then handle its findings within the two-round limit. Use for "cross-review this PR", "get Codex to review", "get Claude to review", or when the raise-pr skill asks for a review.
+description: Have the other agent (Codex or Claude) review a committed pull request and post its advisory report, then handle its findings within the round limit. Use for "cross-review this PR", "get Codex to review", "get Claude to review", or when the raise-pr skill asks for a review.
 ---
 
 # Cross-review a pull request
@@ -16,5 +16,5 @@ The [guide](guide.md) owns the procedure, the limits and the comment format. Rea
      --output "$HOME/battlefield-reviews/REPOSITORY-prNUMBER-codex-1"
    ```
 
-3. Check each finding against the code. Fix or dispute blocking ones, and post one author response.
-4. After fixes, run at most one follow-up. Ask the user before any further round.
+3. Check each finding against the code. Fix or dispute blocking ones, then test, commit and push.
+4. Decide whether another round is worth it, as the guide describes, and post one author response that says why.

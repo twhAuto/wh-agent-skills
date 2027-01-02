@@ -430,21 +430,82 @@ class CrossReviewTests(unittest.TestCase):
         self.assertEqual(number, 3)
         self.assertEqual(len(comments), 4)  # Full fingerprint still guards edits.
         self.assertEqual([c["id"] for c in json.loads(text)], [2, 4])
-        with self.assertRaisesRegex(RuntimeError, "Two automatic"):
-            review.previous_review_head(comments, number)
-        self.assertEqual(review.previous_review_head(comments, number, True), head)
+        self.assertEqual(review.previous_review_head(comments, 5), head)
+        with self.assertRaisesRegex(RuntimeError, "5 usual .* --allow-extra-round"):
+            review.previous_review_head(comments, 6)
+        for number in (6, 10):
+            self.assertEqual(review.previous_review_head(comments, number, True), head)
+        for is_allowed in (False, True):
+            with self.assertRaisesRegex(RuntimeError, "All 10 review rounds"):
+                review.previous_review_head(comments, 11, is_allowed)
         self.assertEqual(review.previous_review_head([latest], 2), head)
         self.assertIsNone(review.previous_review_head([], 1))
         with self.assertRaisesRegex(RuntimeError, "no valid head"):
             review.previous_review_head([old], 2)
 
+    def test_follow_up_can_start_earlier_but_never_later(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.DEVNULL).decode().strip()
+            def commit(name):
+                (repo / f"{name}.txt").write_text(name)
+                git("add", ".")
+                git("commit", "-m", name)
+                return git("rev-parse", "HEAD")
+            git("init")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "Test")
+            base, first, feature, fix = [commit(name) for name in ("base", "first", "feature", "fix")]
+            git("checkout", "-q", "-b", "rewritten", first)
+            rewritten = commit("other")
+
+            def run(name, head, since):
+                """The diff and the prompt of a follow-up after `feature` was reviewed."""
+                output = Path(tmp) / name
+                args = ["review", "--author", "claude", "--repo", str(repo), "--output", str(output), "--pr", "75",
+                        "--base", base, "--head", head, "--since", since]
+                comments = [{"id": 1, "body": f"<!-- battlefield-cross-review:codex -->\nReviewed commit: `{feature}`"}]
+                def reviewed(argv, prompt, directory, timeout, out, err):
+                    out.write_text("")
+                    (output / "review.md").write_text("AGREED")
+                with mock.patch.object(sys, "argv", args), \
+                        mock.patch.object(review.shutil, "which", return_value="codex"), \
+                        mock.patch.object(review, "check_codex_version"), \
+                        mock.patch.object(review, "discussion_context", return_value=(comments, "[]", 2)), \
+                        mock.patch.object(review, "pr_state", return_value={"url": "url"}), \
+                        mock.patch.object(review, "check_pr"), \
+                        mock.patch.object(review, "run_process", side_effect=reviewed) as model, \
+                        mock.patch.object(review, "publish_and_record"), contextlib.redirect_stdout(io.StringIO()):
+                    try:
+                        review.main()
+                    except ValueError:
+                        model.assert_not_called()
+                        raise
+                return (output / "review.patch").read_text(), (output / "prompt.txt").read_text()
+
+            patch, prompt = run("earlier", fix, first)
+            self.assertIn("feature.txt", patch)
+            self.assertIn("fix.txt", patch)
+            self.assertNotIn("first.txt", patch)
+            self.assertIn("that round left new work out", prompt)
+            patch, prompt = run("same", fix, feature)
+            self.assertNotIn("feature.txt", patch)
+            self.assertNotIn("that round left new work out", prompt)
+            with self.assertRaisesRegex(ValueError, "would hide commits"):
+                run("later", fix, fix)
+            with self.assertRaisesRegex(ValueError, "not an ancestor"):
+                run("rewritten", rewritten, first)
+
     def test_round_limit_stops_before_model_call(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
             root.mkdir()
-            args = ["review", "--author", "codex", "--repo", str(root), "--output", str(Path(tmp)/"report"), "--pr", "75"]
-            with mock.patch.object(sys, "argv", args), mock.patch.object(review, "git", side_effect=[str(root).encode(), b""]), mock.patch.object(review.shutil, "which", return_value="claude"), mock.patch.object(review, "discussion_context", return_value=([], "[]", 3)), mock.patch.object(review, "run_process") as run:
-                with self.assertRaisesRegex(RuntimeError, "Two automatic"):
+            args = ["review", "--author", "codex", "--repo", str(root), "--output", str(Path(tmp)/"report"), "--pr", "75",
+                    "--allow-extra-round"]
+            with mock.patch.object(sys, "argv", args), mock.patch.object(review, "git", side_effect=[str(root).encode(), b""]), mock.patch.object(review.shutil, "which", return_value="claude"), mock.patch.object(review, "discussion_context", return_value=([], "[]", 11)), mock.patch.object(review, "run_process") as run:
+                with self.assertRaisesRegex(RuntimeError, "All 10 review rounds"):
                     review.main()
                 run.assert_not_called()
 
