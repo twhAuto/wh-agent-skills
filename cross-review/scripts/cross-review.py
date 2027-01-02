@@ -55,7 +55,8 @@ do not agree merely to end the discussion. Agreement is advisory, not approval.
 # Change reviewer models here; commands, metadata and usage accounting follow.
 REVIEWERS = {"claude": {"model": "claude-opus-5-6", "reasoning_effort": "xhigh"},
              "codex": {"model": "gpt-6.3-astra", "reasoning_effort": "xhigh"}}
-MOST_ROUNDS = 10  # on one PR, before the user is asked
+USUAL_ROUNDS = 5  # on one PR; for more, the author has to decide that another one is worth it
+MOST_ROUNDS = 10  # never more
 
 
 def git(repo, *args):
@@ -95,6 +96,14 @@ def prepare(repo, base, head, destination, previous_head=None):
     # Keep metadata outside source paths so a repo cannot overwrite it.
     return {"base": base_sha, "head": head_sha, "merge_base": merge_base,
             "diff_base": diff_base, "review_scope": "follow-up" if previous_head else "full"}, patch
+
+
+def earlier_start(repo, previous_head, since):
+    """Where a follow-up starts that also covers what the last round left out. A later start would hide commits."""
+    start = resolve(repo, since)
+    if git(repo, "merge-base", start, previous_head).decode().strip() != start:
+        raise ValueError("--since must name a commit before the last reviewed one")
+    return start
 
 
 def command(reviewer, executable, snapshot, report):
@@ -362,8 +371,11 @@ def discussion_context(repo, number):
 
 
 def previous_review_head(comments, review_round, allow_extra_round=False):
-    if review_round > MOST_ROUNDS and not allow_extra_round:
-        raise RuntimeError(f"All {MOST_ROUNDS} automatic review rounds are used; ask the user before another model call")
+    if review_round > MOST_ROUNDS:
+        raise RuntimeError(f"All {MOST_ROUNDS} review rounds of this PR are used; there is no further one")
+    if review_round > USUAL_ROUNDS and not allow_extra_round:
+        raise RuntimeError(f"The {USUAL_ROUNDS} usual review rounds are used; stop, or decide that another one is "
+                           "worth it, say why in the author response, and pass --allow-extra-round")
     reviews = [c for c in comments if c["body"].startswith("<!-- battlefield-cross-review:")]
     if not reviews:
         return None
@@ -435,7 +447,10 @@ def main():
     parser.add_argument("--pr", type=int, help="Publish the completed report to this PR using gh")
     parser.add_argument("--publish-only", action="store_true", help="Publish an existing completed report without rerunning the model")
     parser.add_argument("--allow-extra-round", action="store_true",
-                        help="Run one PR round above the limit, only after explicit user approval")
+                        help=f"Run a round after the {USUAL_ROUNDS} usual ones, up to {MOST_ROUNDS}, because the author "
+                             "decided that it is worth it")
+    parser.add_argument("--since", metavar="COMMIT",
+                        help="Start the diff of a follow-up at this earlier commit, when the last round left work out")
     parser.add_argument("--usage", type=Path, metavar="REVIEWS_DIR",
                         help="Summarize token usage of the reviews saved under this directory, then exit")
     args = parser.parse_args()
@@ -453,6 +468,8 @@ def main():
         parser.error("Timeout must be positive")
     if args.pr is not None and (args.pr < 1 or args.dry_run):
         parser.error("--pr must be positive and cannot be combined with --dry-run")
+    if args.since and args.pr is None:
+        parser.error("--since requires --pr")
     if args.publish_only:
         if args.pr is None:
             parser.error("--publish-only requires --pr")
@@ -485,6 +502,10 @@ def main():
             if args.pr is not None:
                 comments, discussion, review_round = discussion_context(root, args.pr)
                 previous_head = previous_review_head(comments, review_round, args.allow_extra_round)
+                if args.since:
+                    if not previous_head:
+                        raise ValueError("--since is for a follow-up; a first review covers the whole PR")
+                    previous_head = earlier_start(root, previous_head, args.since)
                 metadata.update(review_round=review_round, discussion_ids=[c["id"] for c in comments],
                                 discussion_sha256=discussion_digest(comments))
                 discussion_file = Path(temporary) / "discussion.json"
@@ -502,6 +523,8 @@ def main():
                             "Do not repeat a full PR review or reopen resolved findings without a new regression. "
                             "Raise a new finding on code added by the fixes only when it is blocking. "
                             "Review work that the author response names as new, and not as a fix, like a first review. "
+                            + ("The diff starts before the previous reviewed head, because that round left new work out. "
+                               if args.since else "") +
                             "An empty diff means this is a discussion-only reassessment.\n" if previous_head else
                             "\nINITIAL FULL REVIEW: inspect the supplied merge-base diff.\n")
             patch_file = Path(temporary) / "review.patch"

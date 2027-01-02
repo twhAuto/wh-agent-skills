@@ -17,4 +17,4 @@ The [guide](guide.md) owns the procedure, the limits and the comment format. Rea
    ```
 
 3. Check each finding against the code. Fix or dispute blocking ones, then test, commit and push.
-4. Decide whether another round is worth it, as the guide describes, and post one author response that says why. Ask the user before going above the limit.
+4. Decide whether another round is worth it, as the guide describes, and post one author response that says why. The runner allows five rounds, up to ten if you decide that each further one is worth it, and never more.

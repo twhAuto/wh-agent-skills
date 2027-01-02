@@ -64,6 +64,8 @@ snapshot of tracked files at head. The first review receives the merge-base diff
 a follow-up receives only the diff from the most recent reviewed head to the
 current head, plus the latest report and author summary. Its prompt limits scope
 to fixes, unresolved findings and the work that the author response names as new.
+If a round left new work out, `--since COMMIT` starts the next diff at an earlier
+commit, so that the work is reviewed. It cannot start later than the last reviewed head.
 Surrounding source remains available as needed;
 the entire PR is not re-reviewed. Same-head disagreement rounds can have an empty
 diff. A rewritten/non-ancestor head stops the runner for user input rather than
@@ -152,14 +154,18 @@ or two.
 | Substantial new work was pushed after the last reviewed commit | The fixes are small and easy to check, such as wording, or a change with a test that failed before |
 | A blocking finding is disputed with new evidence | The usage limit of the reviewer is nearly used up |
 
+Up to round five, this table is enough. From round six on, ask yourself whether a further
+round will still find something that matters, and give that reason in the author response.
+Round ten is the last one: the runner has no option for more.
+
 Stop and ask the user when the verdict is NEEDS_USER_DECISION, or when the same blocking
 finding is still open after two more rounds. When you stop with a blocking finding open,
 or with fixes that the reviewer has not seen, say so in the PR and the handoff.
 
 The runner counts published review comments across both reviewers on the PR. It
-allows ten rounds and refuses the next one before model invocation. `--allow-extra-round`
-permits one additional invocation only after explicit user approval; it does not
-reset the PR's count or authorize a loop. Failures and unpublished reviews are
+refuses rounds six to ten without `--allow-extra-round`, and every round after the tenth,
+before model invocation. Pass the option only for a round that you decided on as above;
+it does not reset the PR's count or authorize a loop. Failures and unpublished reviews are
 not counted by this comment-based guard, so agents must stop on failed calls
 rather than retrying inference automatically. `--publish-only` retries an already
 completed report without using a model or consuming another review round.
