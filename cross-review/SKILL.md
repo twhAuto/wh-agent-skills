@@ -16,5 +16,5 @@ The [guide](guide.md) owns the procedure, the limits and the comment format. Rea
      --output "$HOME/battlefield-reviews/REPOSITORY-prNUMBER-codex-1"
    ```
 
-3. Check each finding against the code. Fix or dispute blocking ones, and post one author response.
-4. Decide whether another round is worth it, as the guide describes, and say why in the response. Ask the user before going above the limit.
+3. Check each finding against the code. Fix or dispute blocking ones, then test, commit and push.
+4. Decide whether another round is worth it, as the guide describes, and post one author response that says why. Ask the user before going above the limit.
